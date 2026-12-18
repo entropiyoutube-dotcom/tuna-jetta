@@ -126,6 +126,8 @@ public class MainActivity extends Activity {
 
     /** Overlay çalışıyorsa üstteki yer boş kalır (bar zaten orada), çalışmıyorsa ana ekrana kendi barını koyar. */
     private void syncTopBar() {
+        inlineBar.syncCollapsed();
+        OverlayService.syncCollapsed();
         boolean overlay = OverlayService.running();
         inlineBar.setVisibility(overlay ? View.INVISIBLE : View.VISIBLE);
     }
@@ -213,7 +215,15 @@ public class MainActivity extends Activity {
 
         topSlot = new FrameLayout(this);
         inlineBar = new VolumeBar(this);
-        topSlot.addView(inlineBar, new FrameLayout.LayoutParams(-1, -1));
+        topSlot.addView(inlineBar, new FrameLayout.LayoutParams(inlineBar.isCollapsed() ? VolumeBar.collapsedWidth(this) : -1, -1));
+        inlineBar.setListener(new VolumeBar.Listener() {
+            @Override public void onCollapsedChanged(boolean c) {
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) inlineBar.getLayoutParams();
+                lp.width = c ? VolumeBar.collapsedWidth(MainActivity.this) : -1;
+                inlineBar.setLayoutParams(lp);
+                OverlayService.syncCollapsed();
+            }
+        });
         col.addView(topSlot, new LinearLayout.LayoutParams(-1, dp(64)));
 
         LinearLayout row = new LinearLayout(this);

@@ -23,7 +23,32 @@ public class VolumeBar extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint number = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF muteR = new RectF(), barR = new RectF();
+    private final RectF muteR = new RectF(), barR = new RectF(), colR = new RectF();
+    private final Paint chev = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean collapsed, downOnCol;
+
+    /** Küçültme/açma olunca dışarıya haber verir (pencere boyutu değişsin diye). */
+    interface Listener { void onCollapsedChanged(boolean collapsed); }
+    private Listener listener;
+    void setListener(Listener l) { listener = l; }
+    boolean isCollapsed() { return collapsed; }
+
+    static int collapsedWidth(Context c) { return Ui.dp(c, 88); }
+
+    void setCollapsed(boolean v) {
+        if (collapsed == v) return;
+        collapsed = v;
+        Ui.prefs(getContext()).edit().putBoolean("barCollapsed", v).apply();
+        requestLayout();
+        if (listener != null) listener.onCollapsedChanged(v);
+        invalidate();
+    }
+
+    /** Diğer ekranda değiştiyse kaydı okuyup uyar. */
+    void syncCollapsed() {
+        boolean v = Ui.prefs(getContext()).getBoolean("barCollapsed", false);
+        if (v != collapsed) { collapsed = v; requestLayout(); if (listener != null) listener.onCollapsedChanged(v); invalidate(); }
+    }
     private final Path clip = new Path();
     private final Drawable icMute, icLow, icHigh;
     private final float r, gap, muteW;
@@ -63,6 +88,12 @@ public class VolumeBar extends View {
         icMute = Ui.icon(c, R.drawable.ic_vol_mute, 0xFFFFFFFF);
         icLow = Ui.icon(c, R.drawable.ic_vol_low, 0xFFFFFFFF);
         icHigh = Ui.icon(c, R.drawable.ic_vol_high, 0xFFFFFFFF);
+        chev.setStyle(Paint.Style.STROKE);
+        chev.setStrokeWidth(Ui.dp(c, 2));
+        chev.setStrokeCap(Paint.Cap.ROUND);
+        chev.setStrokeJoin(Paint.Join.ROUND);
+        chev.setColor(0xFFFFFFFF);
+        collapsed = Ui.prefs(c).getBoolean("barCollapsed", false);
         setContentDescription("Ses seviyesi");
         readVolume();
     }
@@ -93,8 +124,10 @@ public class VolumeBar extends View {
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        float cw = Ui.dp(getContext(), 64);
         muteR.set(0, 0, muteW, h);
-        barR.set(muteW + gap, 0, w, h);
+        colR.set(w - cw, 0, w, h);
+        barR.set(muteW + gap, 0, Math.max(muteW + gap + 1, w - cw - gap), h);
         glassFill.setShader(new LinearGradient(0, 0, 0, h, 0x9A3A3A42, 0x911E1E26, Shader.TileMode.CLAMP));
         fill.setShader(null);
         updateFill();
@@ -105,6 +138,22 @@ public class VolumeBar extends View {
     @Override protected void onDraw(Canvas c) {
         int h = getHeight();
         updateFill();
+        if (collapsed) {
+            // küçük hali: hoparlör + "aç" oku
+            RectF all = new RectF(0, 0, Math.min(getWidth(), collapsedWidth(getContext())), h);
+            c.drawRoundRect(all, r, r, glassFill);
+            c.drawRoundRect(all, r, r, glassStroke);
+            Drawable ci = frac <= 0.001f ? icMute : (frac < 0.5f ? icLow : icHigh);
+            int s = Ui.dp(getContext(), 26);
+            int x0 = (int) (all.left + Ui.dp(getContext(), 18)), y0 = (int) (h / 2f - s / 2f);
+            ci.setBounds(x0, y0, x0 + s, y0 + s);
+            ci.draw(c);
+            float cx = all.right - Ui.dp(getContext(), 20), cy = h / 2f, d = Ui.dp(getContext(), 5);
+            Path p = new Path();
+            p.moveTo(cx - d / 2, cy - d); p.lineTo(cx + d / 2, cy); p.lineTo(cx - d / 2, cy + d);
+            c.drawPath(p, chev);
+            return;
+        }
         // sessiz tuşu
         c.drawRoundRect(muteR, r, r, glassFill);
         c.drawRoundRect(muteR, r, r, glassStroke);
@@ -127,12 +176,21 @@ public class VolumeBar extends View {
         float nb = h / 2f - (number.descent() + number.ascent()) / 2f;
         number.setColor(!night && frac > 0.9f ? 0xFF111114 : 0xFFFFFFFF);
         c.drawText(String.valueOf(Math.round(frac * 100)), barR.right - Ui.dp(getContext(), 26), nb, number);
+        // küçültme tuşu
+        c.drawRoundRect(colR, r, r, glassFill);
+        c.drawRoundRect(colR, r, r, glassStroke);
+        float cx = colR.centerX(), cy = colR.centerY(), d = Ui.dp(getContext(), 6);
+        Path p = new Path();
+        p.moveTo(cx + d / 2, cy - d); p.lineTo(cx - d / 2, cy); p.lineTo(cx + d / 2, cy + d);
+        c.drawPath(p, chev);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (collapsed) { downOnCol = true; return true; }
+                if (colR.contains(x, e.getY())) { downOnCol = true; return true; }
                 if (muteR.contains(x, e.getY())) { downOnMute = true; return true; }
                 if (x >= barR.left) {
                     dragging = true;
@@ -145,15 +203,18 @@ public class VolumeBar extends View {
                 if (dragging) apply((x - barR.left) / barR.width());
                 return true;
             case MotionEvent.ACTION_UP:
-                if (downOnMute && muteR.contains(x, e.getY())) toggleMute();
-                dragging = false; downOnMute = false;
+                if (downOnCol) { setCollapsed(!collapsed); }
+                else if (downOnMute && muteR.contains(x, e.getY())) toggleMute();
+                dragging = false; downOnMute = false; downOnCol = false;
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                dragging = false; downOnMute = false;
+                dragging = false; downOnMute = false; downOnCol = false;
                 return true;
         }
         return super.onTouchEvent(e);
     }
+
+    @Override public boolean performClick() { super.performClick(); return true; }
 
     private void toggleMute() {
         int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
