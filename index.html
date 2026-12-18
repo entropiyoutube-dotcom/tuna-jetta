@@ -24,37 +24,75 @@
   #msg { margin-top: 16px; min-height: 22px; font-size: 15px; color: rgba(255,255,255,0.8); }
   #msg.err { color: #ff9b91; }
   a#dl { display: none; margin-top: 14px; color: #8fd3ff; font-size: 16px; }
-</style>
-</head>
-<body>
-  <main class="card">
-    <h1>JETTA</h1>
-    <p>Kişisel kurulum dosyası</p>
-    <form id="f">
-      <label for="pw">Şifre</label>
-      <input id="pw" type="password" inputmode="numeric" autocomplete="off" autofocus>
-      <button id="go" type="submit">İndir</button>
-    </form>
-    <div id="msg" role="status"></div>
-    <a id="dl" href="#">İndirme başlamadıysa buraya dokun</a>
-  </main>
-<script>
+  .list { display: none; margin-top: 18px; text-align: left; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; margin-top: 10px;
+          border-radius: 16px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
+  .item b { font-size: 16px; } .item small { display: block; color: rgba(255,255,255,0.6); margin-top: 3px; }
+  .i<script>
 (function () {
   var f = document.getElementById('f'), pw = document.getElementById('pw'), go = document.getElementById('go');
-  var msg = document.getElementById('msg'), dl = document.getElementById('dl');
+  var msg = document.getElementById('msg'), dl = document.getElementById('dl'), list = document.getElementById('list');
+  var key = null, meta = null;
   function say(t, err) { msg.textContent = t; msg.className = err ? 'err' : ''; }
   function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function open(file) {
+    return fetch(file.bin, { cache: 'no-store' }).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(file.iv) }, key, buf);
+    });
+  }
+  function save(file, plain) {
+    var url = URL.createObjectURL(new Blob([plain], { type: 'application/vnd.android.package-archive' }));
+    dl.href = url; dl.download = file.name; dl.style.display = 'inline-block';
+    dl.click();
+    say(file.title + ' hazır. İnen dosyaya dokunup kur.');
+  }
+  function row(title, sub, control) {
+    var r = document.createElement('div'); r.className = 'item';
+    var t = document.createElement('div');
+    var b = document.createElement('b'); b.textContent = title;
+    var sm = document.createElement('small'); sm.textContent = sub;
+    t.appendChild(b); t.appendChild(sm); r.appendChild(t); r.appendChild(control); list.appendChild(r);
+  }
+  function showList() {
+    list.innerHTML = '';
+    meta.files.forEach(function (file) {
+      var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'İndir';
+      btn.addEventListener('click', function () {
+        btn.disabled = true; say(file.title + ' indiriliyor…');
+        open(file).then(function (plain) { save(file, plain); btn.disabled = false; })
+          .catch(function () { say('İndirilemedi, bağlantıyı kontrol et.', true); btn.disabled = false; });
+      });
+      row(file.title, file.name + ' · ' + file.mb + ' MB', btn);
+    });
+    var a = document.createElement('a'); a.className = 'btn'; a.textContent = 'İndir';
+    a.href = 'http://121.40.123.198:8080/autokit/autokit.apk';
+    row('CarPlay: AutoKit', 'Carlinkit resmi sunucusundan · dongle gerekir', a);
+    list.style.display = 'block';
+  }
   f.addEventListener('submit', function (e) {
     e.preventDefault();
     if (!window.crypto || !crypto.subtle) { say('Bu tarayıcı desteklemiyor. Chrome\'u güncelle.', true); return; }
-    go.disabled = true; say('Açılıyor…');
-    var meta;
+    go.disabled = true; say('Kontrol ediliyor…');
     fetch('k.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
       meta = m;
       return crypto.subtle.importKey('raw', new TextEncoder().encode(pw.value), 'PBKDF2', false, ['deriveKey']);
     }).then(function (base) {
       return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(meta.salt), iterations: meta.it, hash: 'SHA-256' },
         base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    }).then(function (k) {
+      key = k;
+      var smallest = meta.files.slice().sort(function (a, b) { return a.mb - b.mb; })[0];
+      return open(smallest);
+    }).then(function () {
+      f.style.display = 'none';
+      say('Şifre doğru. İndirmek istediğine dokun.');
+      showList();
+    }).catch(function () {
+      key = null; say('Şifre yanlış ya da bağlantı koptu.', true); go.disabled = false;
+    });
+  });
+})();
+</script>['decrypt']);
     }).then(function (key) {
       return fetch('k.bin', { cache: 'no-store' }).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
         return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(meta.iv) }, key, buf);
