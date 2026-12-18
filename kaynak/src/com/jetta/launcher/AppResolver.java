@@ -33,6 +33,7 @@ final class AppResolver {
     private static String[] words(String key) {
         switch (key) {
             case "maps": return new String[]{"com.google.android.apps.maps", "yandex.navi", "waze", "navi", "harita", "maps", "igo", "sygic"};
+            case "eq": return new String[]{"equalizer", "ekolayzer", "eq", "dsp", "soundeffect", "audioeffect", "sound"};
             case "music": return new String[]{"music", "müzik", "muzik", "spotify", "audio", "player.music"};
             case "phone": return new String[]{"bluetooth", "btphone", "bt.phone", ".bt", "telefon", "phone", "dialer"};
             case "radio": return new String[]{"radio", "radyo", "fm"};
@@ -55,6 +56,7 @@ final class AppResolver {
             case "video": return "Video";
             case "files": return "Dosyalar";
             case "trip": return "Yolculuk";
+            case "eq": return "Ekolayzer";
             default: return "Ayarlar";
         }
     }
@@ -100,17 +102,36 @@ final class AppResolver {
         }
     }
 
-    /** Tuşa basılınca. Hiçbir şey bulunamazsa seçme penceresini açar. */
-    static void launch(Activity a, String key) {
+    /** Bu tuş için açılacak uygulama (servisten de çağrılabilir). Bulamazsa null. */
+    static Intent intentFor(Context a, String key, boolean withGeneric) {
         Intent i = null;
         String saved = prefs(a).getString(key, null);
         if (saved != null) {
             ComponentName cn = ComponentName.unflattenFromString(saved);
-            if (cn != null) i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            if (cn != null) {
+                i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                if (a.getPackageManager().resolveActivity(i, 0) == null) i = null;
+            }
         }
         if (i == null && !"settings".equals(key)) i = byKeyword(a, key);
-        if (i == null) i = generic(key);
+        if (i == null && withGeneric) i = generic(key);
+        return i;
+    }
+
+    static String savedPackage(Context a, String key) {
+        String saved = prefs(a).getString(key, null);
+        ComponentName cn = saved == null ? null : ComponentName.unflattenFromString(saved);
+        return cn == null ? null : cn.getPackageName();
+    }
+
+    static void save(Context a, String key, ComponentName cn) {
+        prefs(a).edit().putString(key, cn.flattenToString()).apply();
+    }
+
+    /** Tuşa basılınca. Hiçbir şey bulunamazsa seçme penceresini açar. */
+    static void launch(Activity a, String key) {
+        Intent i = intentFor(a, key, true);
         if (i != null) {
             try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (Throwable ignored) {}
         }

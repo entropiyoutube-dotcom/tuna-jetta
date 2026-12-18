@@ -3,7 +3,7 @@ set -e
 SDK=/opt/asdk; BT=$SDK/build-tools/36.0.0; AJ=$SDK/platforms/android-28/android.jar
 rm -rf out && mkdir -p out/res out/gen out/cls out/dex
 $BT/aapt2 compile --dir res -o out/res/res.zip
-$BT/aapt2 link -o out/base.apk -I $AJ --manifest AndroidManifest.xml -A assets --java out/gen out/res/res.zip --min-sdk-version 21 --target-sdk-version 28 --version-code 6 --version-name 0.3.1 -0 ttf
+$BT/aapt2 link -o out/base.apk -I $AJ --manifest AndroidManifest.xml -A assets --java out/gen out/res/res.zip --min-sdk-version 21 --target-sdk-version 28 --version-code 7 --version-name 0.4 -0 ttf
 javac -nowarn --release 8 -encoding UTF-8 -cp $AJ -d out/cls $(find src out/gen -name '*.java') 2>&1 | grep -v "bootstrap\|source value 8\|target value 8\|To suppress" || true
 ls out/cls/com/jetta/launcher/MainActivity.class >/dev/null
 $BT/d8 --release --min-api 21 --lib $AJ --output out/dex $(find out/cls -name '*.class')

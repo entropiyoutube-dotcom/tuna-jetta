@@ -53,7 +53,7 @@ public class ToolsActivity extends Activity {
         super.onCreate(b);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0D0F17);
+        root.setBackground(Ui.screenBg(this));
         root.setPadding(dp(18), dp(96), dp(18), dp(18)); // üstte ses barına yer
 
         LinearLayout head = new LinearLayout(this);
@@ -71,6 +71,7 @@ public class ToolsActivity extends Activity {
         root.addView(row(
                 btn("Tanı raporu", new Runnable() { @Override public void run() { report(); } }),
                 btn("Raporu kaydet", new Runnable() { @Override public void run() { saveReport(); } }),
+                btn("Arama bildirimi testi", new Runnable() { @Override public void run() { callTest(); } }),
                 btn("APK yükle", new Runnable() { @Override public void run() { pickApk(); } }),
                 btn("AutoKit indir (resmi)", new Runnable() { @Override public void run() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTOKIT_URL))); } }),
                 btn("Zip açıcı indir", new Runnable() { @Override public void run() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(FILES_URL))); } }),
@@ -350,5 +351,19 @@ public class ToolsActivity extends Activity {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
             catch (Throwable e2) { Toast.makeText(this, "Yükleyici açılamadı", Toast.LENGTH_SHORT).show(); }
         }
+    }
+
+    /** Kendini arattırınca ekranın telefon uygulamasının bildirimi gelmiş mi, içinde ne var? */
+    private void callTest() {
+        StringBuilder b = new StringBuilder();
+        b.append("ARAMA BİLDİRİMİ TESTİ\n");
+        b.append("Bildirim erişimi: ").append(Ui.listenerAllowed(this) ? "açık" : "KAPALI (Ayarlar > İzinler)").append("\n");
+        b.append("Dinleyici bağlı: ").append(MediaListener.connected() ? "evet" : "hayır").append("\n");
+        MediaListener.Call c = MediaListener.current();
+        b.append("Şu an arama: ").append(c == null ? "yok" : (c.incoming ? "GELEN " : "GÖRÜŞME ") + c.name + " (" + c.pkg + ")"
+                + "\n  düğmeler: cevapla=" + (c.answer != null) + " reddet=" + (c.decline != null) + " kapat=" + (c.hangup != null) + " beklet=" + (c.hold != null)).append("\n");
+        b.append("\nYapılacak: kendini başka bir telefondan arat, açmadan bu düğmeye tekrar bas.\nAşağıda son bildirimler var. Telefon uygulamasının satırını bana gönderirsen kartı ona göre ayarlarım.\n\n");
+        b.append(MediaListener.log());
+        show(b.toString());
     }
 }

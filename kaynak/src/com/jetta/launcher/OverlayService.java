@@ -43,6 +43,8 @@ public class OverlayService extends Service {
     private final BroadcastReceiver screenRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                applyStartVolume();
+                h.postDelayed(new Runnable() { @Override public void run() { scanUsb(true); } }, 6500);
                 if (Ui.prefs(c).getBoolean("splashOnWake", true)) {
                     Intent m = new Intent(c, MainActivity.class).putExtra("splash", true)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -53,6 +55,102 @@ public class OverlayService extends Service {
             }
         }
     };
+
+    private final android.os.Handler h = new android.os.Handler();
+    private View edge;
+    private boolean edgeShown;
+    private final java.util.Set<String> seenUsb = new java.util.HashSet<>();
+    private long lastAutoOpen;
+
+    /** USB'ye iPhone ya da CarPlay adaptörü takılınca, seçilen BT telefon bağlanınca. */
+    private final BroadcastReceiver connRx = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = i.getAction();
+            if (android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(a)) {
+                android.hardware.usb.UsbDevice d = i.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE);
+                if (d != null && isCarPlayUsb(d)) autoOpen("usb");
+                h.postDelayed(new Runnable() { @Override public void run() { scanUsb(false); } }, 500);
+            } else if (android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED.equals(a)) {
+                scanUsb(false);
+            } else if (android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED.equals(a)) {
+                android.bluetooth.BluetoothDevice d = i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE);
+                String want = Ui.prefs(c).getString("cpBt", "");
+                if (d != null && !want.isEmpty() && want.equalsIgnoreCase(d.getAddress())) autoOpen("bt");
+            }
+        }
+    };
+
+    /** Apple (05AC) ya da bilinen CarPlay adaptörleri (Carlinkit 1314, eski 08E4). */
+    static boolean isCarPlayUsb(android.hardware.usb.UsbDevice d) {
+        int v = d.getVendorId();
+        return v == 0x05AC || v == 0x1314 || v == 0x08E4;
+    }
+
+    /** Takılı cihazlara bakar. wake=true: ekran yeni açıldı, takılıysa CarPlay'i aç. */
+    private void scanUsb(boolean wake) {
+        try {
+            android.hardware.usb.UsbManager um = (android.hardware.usb.UsbManager) getSystemService(USB_SERVICE);
+            java.util.Set<String> now = new java.util.HashSet<>();
+            boolean fresh = false, present = false;
+            for (android.hardware.usb.UsbDevice d : um.getDeviceList().values()) {
+                if (!isCarPlayUsb(d)) continue;
+                String k = d.getVendorId() + ":" + d.getProductId() + ":" + d.getDeviceName();
+                now.add(k);
+                present = true;
+                if (!seenUsb.contains(k)) fresh = true;
+            }
+            seenUsb.clear();
+            seenUsb.addAll(now);
+            if ((wake && present) || fresh) autoOpen("usb");
+        } catch (Throwable ignored) {}
+    }
+
+    private void autoOpen(String why) {
+        if (!Ui.prefs(this).getBoolean("autoCarPlay", true)) return;
+        long t = System.currentTimeMillis();
+        if (t - lastAutoOpen < 20000) return;
+        lastAutoOpen = t;
+        h.postDelayed(new Runnable() { @Override public void run() {
+            Intent i = AppResolver.intentFor(OverlayService.this, "mirror", false);
+            if (i != null) Actions.start(OverlayService.this, i);
+        } }, "bt".equals(why) ? 1500 : 800);
+    }
+
+    private void applyStartVolume() {
+        if (Ui.prefs(this).getBoolean("startVolOn", false)) Actions.setVolumePct(this, Ui.prefs(this).getInt("startVol", 35));
+    }
+
+    /** Sağ kenarda küçük tutamaç: dokun geri, basılı tut son uygulamalar, çift dokun ana ekran. */
+    private void syncEdge() {
+        boolean want = Ui.overlayAllowed(this) && Ui.prefs(this).getBoolean("edgeOn", false);
+        if (want && !edgeShown) {
+            edge = new View(this);
+            edge.setBackground(Ui.solid(this, 0x66FFFFFF, 6));
+            edge.setContentDescription("Geri");
+            final android.view.GestureDetector g = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(android.view.MotionEvent e) { return true; }
+                @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { edgeAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); return true; }
+                @Override public boolean onDoubleTap(android.view.MotionEvent e) { Actions.home(OverlayService.this); return true; }
+                @Override public void onLongPress(android.view.MotionEvent e) { edgeAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); }
+            });
+            edge.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View v, android.view.MotionEvent e) { return g.onTouchEvent(e); }
+            });
+            int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 110), type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+            lp.x = Ui.dp(this, 3);
+            try { wm.addView(edge, lp); edgeShown = true; } catch (Throwable e) { edgeShown = false; }
+        } else if (!want && edgeShown) {
+            try { wm.removeView(edge); } catch (Throwable ignored) {}
+            edgeShown = false;
+        }
+    }
+
+    private void edgeAction(int a) {
+        if (!KeyService.global(a)) Ui.toast(this, "Geri tuşu için Ayarlar > Tuşlar'dan Jetta tuşlar iznini aç");
+    }
 
     static void start(Context c) {
         Intent i = new Intent(c, OverlayService.class);
@@ -65,11 +163,13 @@ public class OverlayService extends Service {
     static void refresh(Context c) {
         if (instance == null) { start(c); return; }
         instance.syncBar();
+        instance.syncEdge();
         instance.startGps();
     }
 
     static void setVisible(boolean v) {
         if (instance != null && instance.bar != null) instance.bar.setVisibility(v ? View.VISIBLE : View.GONE);
+        if (instance != null && instance.edge != null) instance.edge.setVisibility(v ? View.VISIBLE : View.GONE);
     }
 
     static boolean running() { return instance != null && instance.shown; }
@@ -82,7 +182,15 @@ public class OverlayService extends Service {
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenRx, f);
+        IntentFilter cf = new IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        cf.addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED);
+        cf.addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED);
+        registerReceiver(connRx, cf);
+        Ui.init(this);
+        applyStartVolume();
+        h.postDelayed(new Runnable() { @Override public void run() { scanUsb(true); } }, 8000);
         syncBar();
+        syncEdge();
         startGps();
     }
 
@@ -152,6 +260,9 @@ public class OverlayService extends Service {
     @Override public void onDestroy() {
         TripStore.get(this).flush();
         try { unregisterReceiver(screenRx); } catch (Throwable ignored) {}
+        try { unregisterReceiver(connRx); } catch (Throwable ignored) {}
+        if (edgeShown) { try { wm.removeView(edge); } catch (Throwable ignored) {} }
+        h.removeCallbacksAndMessages(null);
         if (gpsOn) { try { lm.removeUpdates(gps); } catch (Throwable ignored) {} }
         if (shown) { try { wm.removeView(bar); } catch (Throwable ignored) {} }
         shown = false;

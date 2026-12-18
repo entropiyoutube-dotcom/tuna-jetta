@@ -22,9 +22,9 @@ final class Ui {
     /** Yarı saydam "cam" panel: blur yok, sadece renk geçişi + ince kenar. */
     static GradientDrawable glass(Context c, float radiusDp) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x9A3A3A42, 0x911E1E26});
+                new int[]{0x6B2A2D36, 0x5C14161B});
         g.setCornerRadius(dp(c, radiusDp));
-        g.setStroke(Math.max(1, dp(c, 1)), 0x22FFFFFF);
+        g.setStroke(Math.max(1, dp(c, 1)), 0x33FFFFFF);
         return g;
     }
 
@@ -138,7 +138,52 @@ final class Ui {
 
     /** Gece modu: 20:00 - 07:00 arası. */
     static boolean isNight() {
+        if (nightMode == 1) return true;
+        if (nightMode == 2) return false;
         int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         return h >= 20 || h < 7;
     }
+
+    /** 0 otomatik (20:00-07:00), 1 hep gece, 2 hep gündüz. */
+    static int nightMode;
+
+    static void init(Context c) { nightMode = prefs(c).getInt("nightMode", 0); }
+
+    /** Yolculuk, Araçlar, Ayarlar gibi ekranların arkası: bulanık duvar kağıdı + koyu perde. */
+    static android.graphics.drawable.Drawable screenBg(Context c) {
+        if (Glass.blurred() == null) Glass.prepare(wallpaper(c));
+        android.graphics.Bitmap b = Glass.blurred();
+        android.graphics.drawable.Drawable shade = new android.graphics.drawable.ColorDrawable(isNight() ? 0xD9000000 : 0x8C000000);
+        if (b == null) return new android.graphics.drawable.ColorDrawable(0xFF0D0F17);
+        android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(c.getResources(), b);
+        bd.setFilterBitmap(true);
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{bd, shade});
+    }
+
+    static void setIconLeft(Context c, TextView t, int res, int tint, float sizeDp) {
+        Drawable d = icon(c, res, tint);
+        int s = dp(c, sizeDp);
+        d.setBounds(0, 0, s, s);
+        t.setCompoundDrawables(d, null, null, null);
+        t.setCompoundDrawablePadding(dp(c, 8));
+    }
+
+    /** Ortalanmış simge + yazı (geniş düğmeler için). */
+    static android.widget.LinearLayout iconLabel(Context c, String text, float sp, int color, Typeface tf, int res, float iconDp) {
+        android.widget.LinearLayout l = new android.widget.LinearLayout(c);
+        l.setGravity(android.view.Gravity.CENTER);
+        android.widget.ImageView iv = new android.widget.ImageView(c);
+        iv.setImageDrawable(icon(c, res, color));
+        int s = dp(c, iconDp);
+        l.addView(iv, new android.widget.LinearLayout.LayoutParams(s, s));
+        TextView t = text(c, text, sp, color, tf);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(c, 8);
+        l.addView(t, lp);
+        l.setContentDescription(text);
+        l.setClickable(true);
+        return l;
+    }
+
+    static void toast(Context c, String s) { android.widget.Toast.makeText(c, s, android.widget.Toast.LENGTH_SHORT).show(); }
 }

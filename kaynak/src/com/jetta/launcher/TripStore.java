@@ -22,6 +22,9 @@ final class TripStore {
         return inst;
     }
 
+    /** Yedek geri yüklenince bellekteki eski değerler yazılmasın diye. */
+    static synchronized void reload(Context c) { inst = null; }
+
     private static final float MAX_KMH = 260f;    // bunun üstü GPS hatası sayılır
     private static final float MOVING_KMH = 3f;   // bunun altında "duruyor"
     private static final float MAX_ACC_M = 35f;   // bundan kötü konumlar atlanır
