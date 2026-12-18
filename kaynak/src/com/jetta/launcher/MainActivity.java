@@ -57,6 +57,15 @@ public class MainActivity extends Activity {
     private TextView nightChip;
     private Boolean appliedNight;
     private static final int LOC_REQ = 11;
+    private FrameLayout pages;
+    private View homePage, dot1, dot2;
+    private AppDrawer drawer;
+    private boolean drawerOpen;
+    private android.view.GestureDetector swipe;
+    private float downY;
+    private final BroadcastReceiver pkgRx = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (drawer != null) drawer.reload(); }
+    };
 
     private final BroadcastReceiver timeRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { updateTime(); applyNight(false); }
@@ -74,6 +83,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (drawerOpen) showDrawer(false);
         if (i.getBooleanExtra("splash", false) && splash.getVisibility() != View.VISIBLE) {
             splashDone = false;
             splash.setAlpha(1f);
@@ -107,7 +117,61 @@ public class MainActivity extends Activity {
         if (has) immersive();
     }
 
-    @Override public void onBackPressed() { /* ana ekran: geri tuşu bir şey yapmaz */ }
+    @Override public void onBackPressed() { if (drawerOpen) showDrawer(false); /* ana ekranda geri tuşu bir şey yapmaz */ }
+
+    @Override protected void onDestroy() {
+        try { unregisterReceiver(pkgRx); } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    /** Yatay kaydırmayı yakalar; üstteki ses barında başlayan hareketler sayılmaz (orada ses ayarlanıyor). */
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) downY = e.getY();
+        boolean overBar = downY < dp(18 + 64 + 7);
+        boolean splashOn = splash != null && splash.getVisibility() == View.VISIBLE;
+        if (swipe != null && !overBar && !splashOn && swipe.onTouchEvent(e)) {
+            android.view.MotionEvent c = android.view.MotionEvent.obtain(e);
+            c.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(c);
+            c.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private View dotView() {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(7), dp(7)));
+        return v;
+    }
+
+    private void updateDots() {
+        GradientDrawable on = new GradientDrawable(); on.setShape(GradientDrawable.OVAL); on.setColor(0xE6FFFFFF);
+        GradientDrawable off = new GradientDrawable(); off.setShape(GradientDrawable.OVAL); off.setColor(0x59FFFFFF);
+        dot1.setBackground(drawerOpen ? off : on);
+        dot2.setBackground(drawerOpen ? on : off);
+    }
+
+    private void showDrawer(boolean open) {
+        if (drawerOpen == open) return;
+        drawerOpen = open;
+        float w = pages.getWidth();
+        if (open) {
+            drawer.setTranslationX(w);
+            drawer.setVisibility(View.VISIBLE);
+            drawer.animate().translationX(0).setDuration(260).start();
+            homePage.animate().translationX(-w).setDuration(260).withEndAction(new Runnable() {
+                @Override public void run() { homePage.setVisibility(View.INVISIBLE); }
+            }).start();
+        } else {
+            homePage.setVisibility(View.VISIBLE);
+            homePage.animate().translationX(0).setDuration(260).start();
+            drawer.animate().translationX(w).setDuration(260).withEndAction(new Runnable() {
+                @Override public void run() { drawer.setVisibility(View.INVISIBLE); }
+            }).start();
+        }
+        updateDots();
+    }
 
     private void immersive() {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -228,9 +292,39 @@ public class MainActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        pages = new FrameLayout(this);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, 0, 1);
         rlp.topMargin = dp(14);
-        col.addView(row, rlp);
+        col.addView(pages, rlp);
+        homePage = row;
+        pages.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        drawer = new AppDrawer(this);
+        drawer.setVisibility(View.INVISIBLE);
+        pages.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+
+        // sayfa noktaları
+        LinearLayout dots = new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER);
+        dot1 = dotView(); dot2 = dotView();
+        dots.addView(dot1);
+        LinearLayout.LayoutParams d2 = new LinearLayout.LayoutParams(dp(7), dp(7));
+        d2.leftMargin = dp(8);
+        dots.addView(dot2, d2);
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(-2, dp(10), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dlp.bottomMargin = dp(5);
+        root.addView(dots, dlp);
+        updateDots();
+
+        swipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, float vx, float vy) {
+                if (e1 == null || e2 == null) return false;
+                float dx = e2.getX() - e1.getX(), dy = e2.getY() - e1.getY();
+                if (Math.abs(dx) < dp(80) || Math.abs(dx) < Math.abs(dy) * 1.5f || Math.abs(vx) < 600) return false;
+                if (dx < 0 && !drawerOpen) { showDrawer(true); return true; }
+                if (dx > 0 && drawerOpen) { showDrawer(false); return true; }
+                return false;
+            }
+        });
 
         row.addView(dock(), new LinearLayout.LayoutParams(dp(88), -1));
 
@@ -249,6 +343,11 @@ public class MainActivity extends Activity {
         row.addView(appsPanel(), alp);
 
         splash = splashLayer();
+        IntentFilter pf = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        pf.addDataScheme("package");
+        registerReceiver(pkgRx, pf);
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
         return root;
     }
@@ -267,6 +366,7 @@ public class MainActivity extends Activity {
 
         homeBtn = dockBtn(R.drawable.ic_grid, 0xFF111114, Ui.solid(this, 0xFFFFFFFF, 20));
         homeBtn.setContentDescription("Ana ekran");
+        homeBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showDrawer(false); } });
         d.addView(homeBtn, dockLp(false));
         addDock(d, R.drawable.ic_nav, 0xFF7DB7FF, "maps");
         addDock(d, R.drawable.ic_music, 0xFFFF8FA8, "music");
