@@ -16,7 +16,7 @@ is.gd/tunajetta
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `Jetta-Launcher.apk` | Ana uygulama (v0.3) |
+| `Jetta-Launcher.apk` | Ana uygulama (v0.3.1) |
 | `ek/Terminal-Emulator.apk` | Android Terminal Emulator, açık kaynak (Apache 2.0, lisans `ek/` içinde) |
 | `ek/Material-Files-zip-acici.apk` | Material Files: dosya yöneticisi ve zip açıcı, açık kaynak (GPL 3.0, lisans `ek/` içinde, kaynak kodu: https://github.com/zhanghai/MaterialFiles) |
 | `kaynak/` | Jetta'nın kaynak kodu ve derleme betiği |
@@ -38,6 +38,7 @@ CarPlay uygulamaları (AutoKit, ZLink) başka şirketlere ait olduğu için bu d
 - 20:00–07:00 otomatik gece modu
 - Yolculuk: günlük km, sürüş süresi, ortalama ve en yüksek hız, son 7 gün, sıfırla
 - Saat ekranı
+- Kendi duvar kağıdını seçme (menü > Duvar kağıdı seç)
 - Sola kaydırınca tüm yüklü uygulamalar (basılı tutunca uygulama bilgisi)
 - Araçlar: tanı raporu, mini terminal, APK yükleyici, kısayollar
 

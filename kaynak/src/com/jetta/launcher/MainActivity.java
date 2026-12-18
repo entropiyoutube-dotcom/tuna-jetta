@@ -53,7 +53,8 @@ public class MainActivity extends Activity {
     private MediaController controller;
     private SharedPreferences prefs;
     private View nightDim;
-    private ImageView homeBtn;
+    private ImageView homeBtn, wallView;
+    private static final int PICK_WALL = 21;
     private TextView nightChip;
     private Boolean appliedNight;
     private static final int LOC_REQ = 11;
@@ -266,7 +267,8 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         ImageView wall = new ImageView(this);
         wall.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        wall.setImageBitmap(asset("wall_aurora.jpg"));
+        wallView = wall;
+        wall.setImageBitmap(Ui.wallpaper(this));
         root.addView(wall, new FrameLayout.LayoutParams(-1, -1));
         nightDim = new View(this);
         nightDim.setBackgroundColor(0x73000000);
@@ -409,7 +411,8 @@ public class MainActivity extends Activity {
         String[] items = {"Yolculuk", "Araçlar", "Saat ekranı",
                 "Ses barı (her ekranda): " + (barOn ? "Açık" : "Kapalı"),
                 "Uyanınca karşılama: " + (wake ? "Açık" : "Kapalı"),
-                "Ses barı izni", "Müzik izni", "Konum izni (Yolculuk)", "Varsayılan ana ekran", "Telefon ayarları"};
+                "Ses barı izni", "Müzik izni", "Konum izni (Yolculuk)", "Varsayılan ana ekran", "Telefon ayarları",
+                "Duvar kağıdı seç", "Varsayılan duvar kağıdı"};
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Jetta " + versionName())
                 .setItems(items, new DialogInterface.OnClickListener() {
@@ -425,10 +428,43 @@ public class MainActivity extends Activity {
                             case 6: openListenerSettings(); break;
                             case 7: if (locationAllowed()) android.widget.Toast.makeText(MainActivity.this, "Konum izni zaten açık", android.widget.Toast.LENGTH_SHORT).show(); else askLocation(); break;
                             case 8: openHomeSettings(); break;
+                            case 10: pickWallpaper(); break;
+                            case 11: new java.io.File(getFilesDir(), "wallpaper.img").delete(); wallView.setImageBitmap(Ui.wallpaper(MainActivity.this)); break;
                             default: AppResolver.launch(MainActivity.this, "settings");
                         }
                     }
                 }).show();
+    }
+
+    private void pickWallpaper() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        try { startActivityForResult(i, PICK_WALL); }
+        catch (Throwable e) {
+            try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PICK_WALL); } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req != PICK_WALL || res != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri u = data.getData();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                // seçilen dosyayı olduğu gibi (orijinal boyutunda) kopyalar
+                java.io.File tmp = new java.io.File(getFilesDir(), "wallpaper.tmp");
+                boolean ok = false;
+                try (InputStream in = getContentResolver().openInputStream(u);
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    ok = true;
+                } catch (Throwable ignored) {}
+                final boolean done = ok && tmp.renameTo(new java.io.File(getFilesDir(), "wallpaper.img"));
+                h.post(new Runnable() { @Override public void run() {
+                    if (done) wallView.setImageBitmap(Ui.wallpaper(MainActivity.this));
+                    android.widget.Toast.makeText(MainActivity.this, done ? "Duvar kağıdı değişti" : "Görsel açılamadı", android.widget.Toast.LENGTH_SHORT).show();
+                } });
+            }
+        }).start();
     }
 
     private String versionName() {

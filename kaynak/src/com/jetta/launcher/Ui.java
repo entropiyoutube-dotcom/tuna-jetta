@@ -115,6 +115,27 @@ final class Ui {
         return c.getSharedPreferences("main", Context.MODE_PRIVATE);
     }
 
+    /** Kullanıcının seçtiği duvar kağıdı (yoksa yerleşik olan). Ekran çözünürlüğünde yüklenir, oranı bozulmaz. */
+    static android.graphics.Bitmap wallpaper(Context c) {
+        try {
+            java.io.File f = new java.io.File(c.getFilesDir(), "wallpaper.img");
+            android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+            int need = Math.max(m.widthPixels, m.heightPixels);
+            if (f.exists()) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+                int big = Math.max(o.outWidth, o.outHeight), sample = 1;
+                while (big / (sample * 2) >= need) sample *= 2;
+                o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = sample;
+                android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+                if (b != null) return b;
+            }
+            return android.graphics.BitmapFactory.decodeStream(c.getAssets().open("wall_aurora.jpg"));
+        } catch (Throwable e) { return null; }
+    }
+
     /** Gece modu: 20:00 - 07:00 arası. */
     static boolean isNight() {
         int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);

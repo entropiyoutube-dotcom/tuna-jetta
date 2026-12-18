@@ -42,7 +42,7 @@ public class StatsActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         ImageView wall = new ImageView(this);
         wall.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        try { wall.setImageBitmap(android.graphics.BitmapFactory.decodeStream(getAssets().open("wall_aurora.jpg"))); } catch (Throwable ignored) {}
+        wall.setImageBitmap(Ui.wallpaper(this));
         root.addView(wall, new FrameLayout.LayoutParams(-1, -1));
         View dim = new View(this);
         dim.setBackgroundColor(Ui.isNight() ? 0x8C000000 : 0x33000000);
