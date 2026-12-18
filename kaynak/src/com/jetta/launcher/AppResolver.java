@@ -50,7 +50,7 @@ final class AppResolver {
             case "music": return "Müzik";
             case "phone": return "Telefon";
             case "radio": return "Radyo";
-            case "mirror": return "Telefon Ekranı";
+            case "mirror": return "CarPlay";
             case "camera": return "Geri Görüş";
             case "video": return "Video";
             case "files": return "Dosyalar";
