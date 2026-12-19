@@ -51,7 +51,7 @@ import java.util.Locale;
 
 /** v2 ana ekran: cam paneller, saat + müzik/arama kartı, kayan uygulama sayfaları, dock, hızlı ayarlar. */
 public class MainActivity extends Activity {
-    static final String[] DOCK_KEYS = {"maps", "music", "phone", "mirror", "camera"};
+    static final String[] DOCK_KEYS = {"phone", "mirror", "camera"};
     private static boolean splashDone;
     private static final Locale TR = new Locale("tr", "TR");
     private static final int PICK_WALL = 21, LOC_REQ = 11;
@@ -208,7 +208,8 @@ public class MainActivity extends Activity {
     private void syncTopBar() {
         inlineBar.syncCollapsed();
         OverlayService.syncCollapsed();
-        inlineBar.setVisibility(OverlayService.running() ? View.INVISIBLE : View.VISIBLE);
+        boolean on = prefs.getBoolean("volBar", true);
+        inlineBar.setVisibility(!on ? View.GONE : OverlayService.running() ? View.INVISIBLE : View.VISIBLE);
     }
 
     private final Runnable tick = new Runnable() {
@@ -300,7 +301,8 @@ public class MainActivity extends Activity {
         // ses barı
         inlineBar = new VolumeBar(this);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(inlineBar.isCollapsed() ? VolumeBar.collapsedWidth(this) : -1, dp(56));
-        blp.leftMargin = blp.rightMargin = dp(18);
+        blp.leftMargin = dp(18);
+        blp.rightMargin = dp(18 + STATUS_W + 10);
         blp.topMargin = dp(16);
         root.addView(inlineBar, blp);
         inlineBar.setListener(new VolumeBar.Listener() {
@@ -376,15 +378,6 @@ public class MainActivity extends Activity {
         tpl.topMargin = dp(18);
         left.addView(tp, tpl);
 
-        // eve / işe git
-        LinearLayout nav = new LinearLayout(this);
-        nav.addView(navChip("home", "Eve git", R.drawable.ic_house));
-        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, dp(44));
-        wl.leftMargin = dp(10);
-        nav.addView(navChip("work", "İşe git", R.drawable.ic_work), wl);
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, dp(44));
-        nl.topMargin = dp(10);
-        left.addView(nav, nl);
         updateTrip();
 
         // sağ kart: müzik ya da arama
@@ -400,43 +393,6 @@ public class MainActivity extends Activity {
         card.addView(musicView, new FrameLayout.LayoutParams(-1, -1));
         card.addView(callView, new FrameLayout.LayoutParams(-1, -1));
         return page;
-    }
-
-    private View navChip(final String which, final String label, int icon) {
-        Glass.Panel p = panel(14, false);
-        TextView t = Ui.text(this, label, 14, 0xFFFFFFFF, Ui.medium());
-        Ui.setIconLeft(this, t, icon, 0xFFFFFFFF, 16);
-        p.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        p.setPadding(dp(16), 0, dp(16), 0);
-        p.setContentDescription(label);
-        p.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { if (!Actions.navigate(MainActivity.this, which)) editAddress(which); }
-        });
-        p.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) { editAddress(which); return true; }
-        });
-        return p;
-    }
-
-    void editAddress(final String which) {
-        final EditText e = new EditText(this);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS);
-        e.setText(Actions.address(this, which));
-        e.setHint("Örn. Bağdat Cad. 100, Kadıköy");
-        int p = dp(20);
-        FrameLayout box = new FrameLayout(this);
-        box.setPadding(p, p / 2, p, 0);
-        box.addView(e);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("home".equals(which) ? "Ev adresi" : "İş adresi")
-                .setView(box)
-                .setPositiveButton("Kaydet", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        prefs.edit().putString("addr_" + which, e.getText().toString().trim()).apply();
-                        Ui.toast(MainActivity.this, "Kaydedildi. Dokununca rota açılır, basılı tutunca değiştirirsin.");
-                    }
-                })
-                .setNegativeButton("Vazgeç", null).show();
     }
 
     private void updateTime() {
@@ -893,15 +849,19 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), 0, dp(16), 0);
         p.addView(row, new FrameLayout.LayoutParams(-2, -1));
-        int[] icons = {R.drawable.ic_nav, R.drawable.ic_music, R.drawable.ic_phone, R.drawable.ic_mirror, R.drawable.ic_camera};
-        int[][] cols = {{0xFF4DA3FF, 0xFF0A5BD6}, {0xFFFF6B8E, 0xFFC2185B}, {0xFF5BE38A, 0xFF16A34A}, {0xFF8B8AFF, 0xFF4338CA}, {0xFF6EE0FF, 0xFF0891B2}};
+        ImageView trip = dockBtn(R.drawable.ic_gauge, 0xFF5EEAD4, 0xFF0F766E);
+        trip.setContentDescription("Yolculuk");
+        trip.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { bounce(v); startActivity(new Intent(MainActivity.this, StatsActivity.class)); } });
+        row.addView(trip, dockItemLp(false));
+        int[] icons = {R.drawable.ic_phone, R.drawable.ic_mirror, R.drawable.ic_camera};
+        int[][] cols = {{0xFF5BE38A, 0xFF16A34A}, {0xFF8B8AFF, 0xFF4338CA}, {0xFF6EE0FF, 0xFF0891B2}};
         for (int i = 0; i < DOCK_KEYS.length; i++) {
             final String key = DOCK_KEYS[i];
             ImageView b = dockBtn(icons[i], cols[i][0], cols[i][1]);
             b.setContentDescription(AppResolver.title(key));
             b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { bounce(v); AppResolver.launch(MainActivity.this, key); } });
             b.setOnLongClickListener(new View.OnLongClickListener() { @Override public boolean onLongClick(View v) { AppResolver.pick(MainActivity.this, key); return true; } });
-            row.addView(b, dockItemLp(i > 0));
+            row.addView(b, dockItemLp(true));
         }
         View sep = new View(this);
         sep.setBackgroundColor(0x59FFFFFF);
@@ -949,15 +909,22 @@ public class MainActivity extends Activity {
     // ---------- durum simgeleri + güncelleme ----------
 
     private FrameLayout.LayoutParams statusLp() {
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, dp(28), Gravity.END | Gravity.TOP);
-        lp.topMargin = dp(80);
-        lp.rightMargin = dp(40);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(STATUS_W), dp(56), Gravity.END | Gravity.TOP);
+        lp.topMargin = dp(16);
+        lp.rightMargin = dp(18);
         return lp;
     }
 
+    /** Ses barının sağında ayrılan yer (dp). OverlayService de aynı değeri kullanır. */
+    static final int STATUS_W = 128;
+
     private View statusRow() {
+        Glass.Panel box = panel(18, false);
         LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setGravity(Gravity.CENTER);
+        box.addView(r, new FrameLayout.LayoutParams(-1, -1));
+        box.setContentDescription("Hızlı ayarlar");
+        box.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { showQuick(true); } });
         updateChip = Ui.text(this, "", 12, 0xFF0B0B0F, Ui.medium());
         updateChip.setBackground(Ui.solid(this, 0xFF7FF5DE, 12));
         updateChip.setPadding(dp(10), dp(4), dp(10), dp(4));
@@ -966,16 +933,17 @@ public class MainActivity extends Activity {
         updateChip.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { Actions.start(MainActivity.this, new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.PAGE))); }
         });
-        LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-2, -2);
-        ul.rightMargin = dp(14);
-        r.addView(updateChip, ul);
+        FrameLayout.LayoutParams ul = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.TOP);
+        ul.topMargin = dp(80);
+        ul.rightMargin = dp(18);
+        root.addView(updateChip, ul);
         stWifi = stIcon(R.drawable.ic_wifi, "Wi-Fi");
         stBt = stIcon(R.drawable.ic_bt, "Bluetooth");
         stGps = stIcon(R.drawable.ic_gps, "GPS");
         r.addView(stWifi, stLp());
         r.addView(stBt, stLp());
         r.addView(stGps, stLp());
-        return r;
+        return box;
     }
 
     private ImageView stIcon(int res, String desc) {
@@ -988,8 +956,8 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams stLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(20), dp(20));
-        lp.leftMargin = dp(14);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(21), dp(21));
+        lp.leftMargin = lp.rightMargin = dp(8);
         return lp;
     }
 

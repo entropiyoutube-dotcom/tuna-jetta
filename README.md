@@ -16,7 +16,7 @@ is.gd/tunajetta
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `Jetta-Launcher.apk` | Ana uygulama (v0.4) |
+| `Jetta-Launcher.apk` | Ana uygulama (v0.4.1) |
 | `ek/Terminal-Emulator.apk` | Android Terminal Emulator, açık kaynak (Apache 2.0, lisans `ek/` içinde) |
 | `ek/Material-Files-zip-acici.apk` | Material Files: dosya yöneticisi ve zip açıcı, açık kaynak (GPL 3.0, lisans `ek/` içinde, kaynak kodu: https://github.com/zhanghai/MaterialFiles) |
 | `kaynak/` | Jetta'nın kaynak kodu ve derleme betiği |

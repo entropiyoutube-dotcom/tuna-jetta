@@ -195,7 +195,7 @@ public class OverlayService extends Service {
     }
 
     private void syncBar() {
-        boolean want = Ui.overlayAllowed(this) && Ui.prefs(this).getBoolean("barOn", true);
+        boolean want = Ui.overlayAllowed(this) && Ui.prefs(this).getBoolean("volBar", true) && Ui.prefs(this).getBoolean("barOn", true);
         if (want && !shown) addBar();
         else if (!want && shown) { try { wm.removeView(bar); } catch (Throwable ignored) {} shown = false; }
     }
@@ -205,14 +205,14 @@ public class OverlayService extends Service {
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                barWidth(bar.isCollapsed()), Ui.dp(this, 64), type,
+                barWidth(bar.isCollapsed()), Ui.dp(this, 56), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = Ui.dp(this, 18);
-        lp.y = Ui.dp(this, 18);
+        lp.y = Ui.dp(this, 16);
         bar.setListener(new VolumeBar.Listener() {
             @Override public void onCollapsedChanged(boolean c) {
                 lp.width = barWidth(c);
@@ -224,7 +224,7 @@ public class OverlayService extends Service {
 
     private int barWidth(boolean collapsed) {
         int sw = getResources().getDisplayMetrics().widthPixels;
-        return collapsed ? VolumeBar.collapsedWidth(this) : sw - 2 * Ui.dp(this, 18);
+        return collapsed ? VolumeBar.collapsedWidth(this) : sw - Ui.dp(this, 18 + 18 + MainActivity.STATUS_W + 10);
     }
 
     /** Ana ekrandaki barla aynı durumda kalsın. */

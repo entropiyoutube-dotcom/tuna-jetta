@@ -32,10 +32,10 @@ import java.util.Set;
 /** v2 Ayarlar: solda bölümler, sağda satırlar. */
 public class SettingsActivity extends Activity {
     private static final int PICK_WALL = 31, SAVE_BACKUP = 32, OPEN_BACKUP = 33;
-    private static final String[] SECTIONS = {"Görünüm", "Ses", "Telefon ve CarPlay", "Navigasyon", "Tuşlar", "İzinler", "Yedekleme", "Hakkında"};
-    private static final int[] ICONS = {R.drawable.ic_sun, R.drawable.ic_vol_high, R.drawable.ic_mirror, R.drawable.ic_nav,
+    private static final String[] SECTIONS = {"Görünüm", "Ses", "Telefon ve CarPlay", "Tuşlar", "İzinler", "Yedekleme", "Hakkında"};
+    private static final int[] ICONS = {R.drawable.ic_sun, R.drawable.ic_vol_high, R.drawable.ic_mirror,
             R.drawable.ic_keypad, R.drawable.ic_gear, R.drawable.ic_backup, R.drawable.ic_tool};
-    private static final int[] COLORS = {0xFF0A84FF, 0xFFFF375F, 0xFF30D158, 0xFF64D2FF, 0xFFFF9F0A, 0xFF8E8E93, 0xFFBF5AF2, 0xFF5E5CE6};
+    private static final int[] COLORS = {0xFF0A84FF, 0xFFFF375F, 0xFF30D158, 0xFFFF9F0A, 0xFF8E8E93, 0xFFBF5AF2, 0xFF5E5CE6};
 
     private final Handler h = new Handler();
     private SharedPreferences prefs;
@@ -144,10 +144,9 @@ public class SettingsActivity extends Activity {
             case 0: appearance(); break;
             case 1: sound(); break;
             case 2: phone(); break;
-            case 3: navigation(); break;
-            case 4: keys(); break;
-            case 5: permissions(); break;
-            case 6: backup(); break;
+            case 3: keys(); break;
+            case 4: permissions(); break;
+            case 5: backup(); break;
             default: about();
         }
     }
@@ -273,7 +272,9 @@ public class SettingsActivity extends Activity {
 
     private void sound() {
         LinearLayout g = group();
-        toggle(g, "Ses barı her ekranda", "CarPlay ve harita açıkken de üstte kalır", "barOn", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); } });
+        toggle(g, "Ekrandan ses ayarı", "Kapalıysa ses barı hiç görünmez, ses ekrandan değiştirilemez", "volBar", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); render(); } });
+        if (prefs.getBoolean("volBar", true))
+            toggle(g, "Her ekranda göster", "CarPlay ve harita açıkken de üstte kalır (kapalıysa sadece ana ekranda)", "barOn", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); } });
         LinearLayout g2 = group();
         toggle(g2, "Açılış ses seviyesi", "Kontak açılınca ses hep bu seviyeden başlar", "startVolOn", false, new Runnable() { public void run() { render(); } });
         if (prefs.getBoolean("startVolOn", false)) {
@@ -305,18 +306,9 @@ public class SettingsActivity extends Activity {
         note("Kablosuz CarPlay adaptörü (AutoKit dongle) takılıysa ekran açılınca CarPlay uygulaması kendiliğinden açılır. Bluetooth yolu ancak ekran telefonu Android'in kendi Bluetooth'uyla görüyorsa çalışır.");
         LinearLayout g2 = group();
         toggle(g2, "Ana ekranda arama kartı", "Gelen arama müzik kartının yerinde görünür", "callCard", true, null);
+        action(g2, "Harita uygulaması", appName("maps"), new Runnable() { public void run() { AppResolver.pick(SettingsActivity.this, "maps"); } });
         action(g2, "Telefon uygulaması", appName("phone"), new Runnable() { public void run() { AppResolver.pick(SettingsActivity.this, "phone"); } });
         note("Arama kartı, ekranın telefon uygulamasının bildirimini okur. Çalışıp çalışmadığını Araçlar > Arama bildirimi testi ile görebilirsin.");
-    }
-
-    private void navigation() {
-        LinearLayout g = group();
-        String home = Actions.address(this, "home"), work = Actions.address(this, "work");
-        action(g, "Ev adresi", home.isEmpty() ? "Ekle" : home, new Runnable() { public void run() { editAddress("home"); } });
-        action(g, "İş adresi", work.isEmpty() ? "Ekle" : work, new Runnable() { public void run() { editAddress("work"); } });
-        LinearLayout g2 = group();
-        action(g2, "Harita uygulaması", appName("maps"), new Runnable() { public void run() { AppResolver.pick(SettingsActivity.this, "maps"); } });
-        note("Yandex Navigasyon seçiliyse adres Yandex'te aranır, diğerlerinde Google Maps rotası açılır.");
     }
 
     private void keys() {
@@ -398,20 +390,6 @@ public class SettingsActivity extends Activity {
     private void choose(String t, String[] items, final Chosen c) {
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(t)
                 .setItems(items, new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { c.on(w); } }).show();
-    }
-
-    private void editAddress(final String which) {
-        final android.widget.EditText e = new android.widget.EditText(this);
-        e.setText(Actions.address(this, which));
-        e.setHint("Örn. Bağdat Cad. 100, Kadıköy");
-        FrameLayout box = new FrameLayout(this);
-        box.setPadding(dp(20), dp(10), dp(20), 0);
-        box.addView(e);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("home".equals(which) ? "Ev adresi" : "İş adresi").setView(box)
-                .setPositiveButton("Kaydet", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { prefs.edit().putString("addr_" + which, e.getText().toString().trim()).apply(); render(); }
-                }).setNegativeButton("Vazgeç", null).show();
     }
 
     private void pickBtDevice() {
