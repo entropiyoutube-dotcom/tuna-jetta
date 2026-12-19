@@ -266,6 +266,22 @@ public class SettingsActivity extends Activity {
             } });
         } });
         note("Gece modunda parlaklık değişmez, sadece beyaz yerler koyulaşır.");
+        LinearLayout gb = group();
+        toggle(gb, "Parlaklığı sabit tut", "Geri görüş kamerası ya da başka bir uygulama kısarsa geri açar", "brightLock", true, new Runnable() { public void run() {
+            if (!Actions.canWriteSettings(SettingsActivity.this)) Actions.askWriteSettings(SettingsActivity.this);
+            OverlayService.enforceBrightnessNow();
+        } });
+        if (!Actions.canWriteSettings(this)) status(gb, "Gerekli izin: Sistem ayarlarını değiştir", false, new Runnable() { public void run() { Actions.askWriteSettings(SettingsActivity.this); } });
+        int lvl = prefs.getInt("brightLevel", 255);
+        action(gb, "Sabit seviye", lvl >= 250 ? "En yüksek" : Math.round(lvl / 2.55f) + "%", new Runnable() { public void run() {
+            choose("Parlaklık seviyesi", new String[]{"En yüksek", "%80", "%60", "%40"}, new Chosen() { public void on(int w) {
+                int[] v = {255, 204, 153, 102};
+                prefs.edit().putInt("brightLevel", v[w]).apply();
+                OverlayService.enforceBrightnessNow();
+                render();
+            } });
+        } });
+        note("Ekran farlar yanınca donanımdan kararıyorsa (aydınlatma kablosu) bunu Android'den aşamayız. O zaman ekranın kendi ayarlarında \"far açıkken karart\" benzeri seçeneği kapat.");
         LinearLayout g3 = group();
         toggle(g3, "Uyanınca karşılama", "Ekran açılınca VW logosu ve JETTA yazısı", "splashOnWake", true, null);
     }
@@ -275,6 +291,15 @@ public class SettingsActivity extends Activity {
         toggle(g, "Ekrandan ses ayarı", "Kapalıysa ses barı hiç görünmez, ses ekrandan değiştirilemez", "volBar", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); render(); } });
         if (prefs.getBoolean("volBar", true))
             toggle(g, "Her ekranda göster", "CarPlay ve harita açıkken de üstte kalır (kapalıysa sadece ana ekranda)", "barOn", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); } });
+        if (prefs.getBoolean("volBar", true)) {
+            int vm = prefs.getInt("volMethod", 0);
+            action(g, "Ses barı yöntemi", vm == 0 ? "Tuş gibi (önerilen)" : vm == 1 ? "Doğrudan" : "Tuş gibi + sistem paneli", new Runnable() { public void run() {
+                choose("Ses barı yöntemi", new String[]{"Tuş gibi (önerilen)", "Doğrudan", "Tuş gibi + sistem paneli"}, new Chosen() { public void on(int w) {
+                    prefs.edit().putInt("volMethod", w).apply(); render();
+                } });
+            } });
+        }
+        note("Bardan sesi değiştirince hoparlör sesi değişmiyorsa buradan diğer yöntemleri dene.");
         LinearLayout g2 = group();
         toggle(g2, "Açılış ses seviyesi", "Kontak açılınca ses hep bu seviyeden başlar", "startVolOn", false, new Runnable() { public void run() { render(); } });
         if (prefs.getBoolean("startVolOn", false)) {

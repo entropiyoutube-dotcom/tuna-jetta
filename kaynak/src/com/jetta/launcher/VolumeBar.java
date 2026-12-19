@@ -108,7 +108,7 @@ public class VolumeBar extends View {
     private void apply(float f) {
         frac = Math.max(0f, Math.min(1f, f));
         int v = Math.round(frac * max());
-        try { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); } catch (Throwable ignored) {}
+        setSystemVolume(getContext(), am, v);
         invalidate();
     }
 
@@ -220,5 +220,30 @@ public class VolumeBar extends View {
         int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
         if (cur > 0) { lastBeforeMute = cur; apply(0); }
         else apply((lastBeforeMute > 0 ? lastBeforeMute : max() / 2) / (float) max());
+    }
+
+    /**
+     * Bazı araç ekranlarında ses, Android'in "ses seviyesini doğrudan ayarla" komutunu dinlemiyor;
+     * sadece ses tuşlarının kullandığı "bir kademe artır/azalt" yolunu dinliyor. Varsayılan yöntem
+     * tuşlar gibi kademe kademe gider. Ayarlar > Ses > Ses barı yöntemi ile değiştirilebilir.
+     * 0: tuş gibi kademe (önerilen), 1: doğrudan, 2: kademe + sistem ses paneli
+     */
+    static void setSystemVolume(Context c, AudioManager am, int target) {
+        int mode = Ui.prefs(c).getInt("volMethod", 0);
+        try {
+            if (mode == 1) { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0); return; }
+            int flags = mode == 2 ? AudioManager.FLAG_SHOW_UI : 0;
+            int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int guard = 0;
+            while (cur != target && guard++ < 60) {
+                am.adjustSuggestedStreamVolume(cur < target ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.STREAM_MUSIC, flags);
+                int now = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                if (now == cur) { // kademe yolu tepki vermedi: doğrudan dene
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, flags);
+                    break;
+                }
+                cur = now;
+            }
+        } catch (Throwable ignored) {}
     }
 }

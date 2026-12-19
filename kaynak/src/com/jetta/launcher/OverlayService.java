@@ -44,6 +44,7 @@ public class OverlayService extends Service {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 applyStartVolume();
+                h.postDelayed(enforceBright, 1500);
                 h.postDelayed(new Runnable() { @Override public void run() { scanUsb(true); } }, 6500);
                 if (Ui.prefs(c).getBoolean("splashOnWake", true)) {
                     Intent m = new Intent(c, MainActivity.class).putExtra("splash", true)
@@ -114,6 +115,32 @@ public class OverlayService extends Service {
             Intent i = AppResolver.intentFor(OverlayService.this, "mirror", false);
             if (i != null) Actions.start(OverlayService.this, i);
         } }, "bt".equals(why) ? 1500 : 800);
+    }
+
+    /** Geri görüş kamerası ya da başka bir uygulama parlaklığı düşürürse geri yükseltir. */
+    private final Runnable enforceBright = new Runnable() {
+        @Override public void run() {
+            if (!Ui.prefs(OverlayService.this).getBoolean("brightLock", true)) return;
+            if (!Actions.canWriteSettings(OverlayService.this)) return;
+            int want = Ui.prefs(OverlayService.this).getInt("brightLevel", 255);
+            try {
+                android.content.ContentResolver cr = getContentResolver();
+                int mode = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+                int cur = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, 255);
+                if (mode != android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL || cur != want) Actions.setBrightness(OverlayService.this, want / 255f);
+            } catch (Throwable ignored) {}
+        }
+    };
+
+    private final android.database.ContentObserver brightObs = new android.database.ContentObserver(new android.os.Handler()) {
+        @Override public void onChange(boolean self) {
+            h.removeCallbacks(enforceBright);
+            h.postDelayed(enforceBright, 800);
+        }
+    };
+
+    static void enforceBrightnessNow() {
+        if (instance != null) { instance.h.removeCallbacks(instance.enforceBright); instance.h.post(instance.enforceBright); }
     }
 
     private void applyStartVolume() {
@@ -188,6 +215,11 @@ public class OverlayService extends Service {
         registerReceiver(connRx, cf);
         Ui.init(this);
         applyStartVolume();
+        try {
+            getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS), false, brightObs);
+            getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightObs);
+        } catch (Throwable ignored) {}
+        h.postDelayed(enforceBright, 2000);
         h.postDelayed(new Runnable() { @Override public void run() { scanUsb(true); } }, 8000);
         syncBar();
         syncEdge();
@@ -261,6 +293,7 @@ public class OverlayService extends Service {
         TripStore.get(this).flush();
         try { unregisterReceiver(screenRx); } catch (Throwable ignored) {}
         try { unregisterReceiver(connRx); } catch (Throwable ignored) {}
+        try { getContentResolver().unregisterContentObserver(brightObs); } catch (Throwable ignored) {}
         if (edgeShown) { try { wm.removeView(edge); } catch (Throwable ignored) {} }
         h.removeCallbacksAndMessages(null);
         if (gpsOn) { try { lm.removeUpdates(gps); } catch (Throwable ignored) {} }

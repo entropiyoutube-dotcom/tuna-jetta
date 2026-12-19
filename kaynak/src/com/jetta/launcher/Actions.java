@@ -176,7 +176,7 @@ final class Actions {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * pct / 100f), 0);
+            VolumeBar.setSystemVolume(c, am, Math.round(max * pct / 100f));
         } catch (Throwable ignored) {}
     }
 

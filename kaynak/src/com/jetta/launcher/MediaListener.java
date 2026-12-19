@@ -29,6 +29,49 @@ public class MediaListener extends NotificationListenerService {
 
     interface CallListener { void onCall(Call c); }
 
+    /** MediaSession açmayan müzik uygulamaları (çoğu ekranın kendi BT müzik uygulaması) için bildirimden okunan şarkı. */
+    static final class Song {
+        String key, pkg, title = "", artist = "";
+        android.graphics.Bitmap art;
+        PendingIntent prev, play, next, open;
+        boolean playing = true;
+    }
+
+    interface SongListener { void onSong(Song s); }
+    private static Song song;
+    private static SongListener songListener;
+    static Song song() { return song; }
+    static void setSongListener(SongListener l) { songListener = l; }
+
+    private static boolean looksLikeMusic(String pkg, Notification n, String cat, List<String> acts) {
+        if (Notification.CATEGORY_TRANSPORT.equals(cat)) return true;
+        if (n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true;
+        String p = pkg.toLowerCase(Locale.ROOT);
+        boolean musicApp = has(p, "music", "btmusic", "bt.music", "a2dp", "bluetooth", "media", "player", "audio", "fyt", "syu", "microntek", "radio");
+        String a = acts.toString().toLowerCase(new Locale("tr"));
+        boolean transport = has(a, "play", "pause", "next", "prev", "oynat", "duraklat", "sonraki", "önceki", "播放", "暂停");
+        return musicApp && (transport || n.actions == null || n.actions.length == 0) && !has(p, "dialer", "incall", "telecom");
+    }
+
+    private void handleSong(StatusBarNotification s, Notification n, String title, String text, String cat, List<String> acts) {
+        if (!looksLikeMusic(s.getPackageName(), n, cat, acts) || (title.isEmpty() && text.isEmpty())) return;
+        Song g = new Song();
+        g.key = s.getKey(); g.pkg = s.getPackageName();
+        g.title = title.isEmpty() ? text : title;
+        g.artist = title.isEmpty() ? "" : text;
+        g.open = n.contentIntent;
+        try { g.art = (android.graphics.Bitmap) n.extras.getParcelable(Notification.EXTRA_LARGE_ICON); } catch (Throwable ignored) {}
+        if (n.actions != null) for (Notification.Action a : n.actions) {
+            String t = str(a.title).toLowerCase(new Locale("tr"));
+            if (has(t, "prev", "önceki", "上一")) g.prev = a.actionIntent;
+            else if (has(t, "next", "sonraki", "下一")) g.next = a.actionIntent;
+            else if (has(t, "pause", "duraklat", "暂停")) { g.play = a.actionIntent; g.playing = true; }
+            else if (has(t, "play", "oynat", "播放")) { g.play = a.actionIntent; g.playing = false; }
+        }
+        song = g;
+        if (songListener != null) try { songListener.onSong(g); } catch (Throwable ignored) {}
+    }
+
     private static Call current;
     private static CallListener listener;
     private static final List<String> log = new ArrayList<>();
@@ -61,6 +104,10 @@ public class MediaListener extends NotificationListenerService {
             current = null;
             fire();
         }
+        if (song != null && s.getKey().equals(song.key)) {
+            song = null;
+            if (songListener != null) try { songListener.onSong(null); } catch (Throwable ignored) {}
+        }
     }
 
     private void handle(StatusBarNotification s, boolean record) {
@@ -83,7 +130,7 @@ public class MediaListener extends NotificationListenerService {
             }
         }
 
-        if (!looksLikeCall(s.getPackageName(), cat, title, text, actNames)) return;
+        if (!looksLikeCall(s.getPackageName(), cat, title, text, actNames)) { handleSong(s, n, title, text, cat, actNames); return; }
         Call c = new Call();
         c.key = s.getKey();
         c.pkg = s.getPackageName();

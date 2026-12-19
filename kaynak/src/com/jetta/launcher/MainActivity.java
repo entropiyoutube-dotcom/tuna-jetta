@@ -137,16 +137,31 @@ public class MainActivity extends Activity {
         if (prefs.getBoolean("wallChanged", false)) { prefs.edit().remove("wallChanged").apply(); reloadWallpaper(); }
         if (splashDone) afterSplash();
         h.post(tick);
+        applyBrightLock();
         MediaListener.setListener(new MediaListener.CallListener() {
             @Override public void onCall(final MediaListener.Call c) { h.post(new Runnable() { @Override public void run() { showCall(c); } }); }
         });
         showCall(MediaListener.current());
+        MediaListener.setSongListener(new MediaListener.SongListener() {
+            @Override public void onSong(MediaListener.Song s) { h.post(new Runnable() { @Override public void run() { renderMedia(); } }); }
+        });
+    }
+
+    /** Geri görüşten dönünce: sistem parlaklığını geri yükselt; izin yoksa en azından ana ekranı parlak göster. */
+    private void applyBrightLock() {
+        android.view.WindowManager.LayoutParams w = getWindow().getAttributes();
+        if (prefs.getBoolean("brightLock", true)) {
+            OverlayService.enforceBrightnessNow();
+            w.screenBrightness = Actions.canWriteSettings(this) ? -1f : prefs.getInt("brightLevel", 255) / 255f;
+        } else w.screenBrightness = -1f;
+        getWindow().setAttributes(w);
     }
 
     @Override protected void onPause() {
         try { unregisterReceiver(timeRx); } catch (Throwable ignored) {}
         h.removeCallbacks(tick);
         MediaListener.setListener(null);
+        MediaListener.setSongListener(null);
         detachMedia();
         super.onPause();
     }
@@ -239,6 +254,13 @@ public class MainActivity extends Activity {
                     new Runnable() { @Override public void run() { Perms.listener(MainActivity.this); } });
             return;
         }
+        if (prefs.getBoolean("brightLock", true) && !Actions.canWriteSettings(this) && !prefs.getBoolean("askedWrite", false)) {
+            prefs.edit().putBoolean("askedWrite", true).apply();
+            dialog("Parlaklık hep yüksek kalsın mı?",
+                    "Geri görüş kamerasından dönünce parlaklığın düşmemesi için \"Sistem ayarlarını değiştir\" iznini Jetta'ya ver.",
+                    new Runnable() { @Override public void run() { Actions.askWriteSettings(MainActivity.this); } });
+            return;
+        }
         if (!Perms.location(this) && !prefs.getBoolean("askedLocation", false)) {
             prefs.edit().putBoolean("askedLocation", true).apply();
             if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, LOC_REQ);
@@ -327,7 +349,9 @@ public class MainActivity extends Activity {
             }
         });
 
+        quick.setElevation(dp(40));
         splash = splashLayer();
+        splash.setElevation(dp(60));
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
         return root;
     }
@@ -456,6 +480,8 @@ public class MainActivity extends Activity {
         top.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!Ui.listenerAllowed(MainActivity.this)) Perms.listener(MainActivity.this);
+                else if (controller != null && controller.getSessionActivity() != null) { try { controller.getSessionActivity().send(); } catch (Throwable e) { AppResolver.launch(MainActivity.this, "music"); } }
+                else if (MediaListener.song() != null && MediaListener.send(MediaListener.song().open)) { }
                 else AppResolver.launch(MainActivity.this, "music");
             }
         });
@@ -477,14 +503,14 @@ public class MainActivity extends Activity {
         LinearLayout mid = new LinearLayout(this);
         mid.setGravity(Gravity.CENTER);
         ImageView prev = plainBtn(R.drawable.ic_prev, "Önceki");
-        prev.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (controller != null) controller.getTransportControls().skipToPrevious(); else Actions.mediaKey(MainActivity.this, KeyEvent.KEYCODE_MEDIA_PREVIOUS); } });
+        prev.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (controller != null) controller.getTransportControls().skipToPrevious(); else if (MediaListener.song() == null || !MediaListener.send(MediaListener.song().prev)) Actions.mediaKey(MainActivity.this, KeyEvent.KEYCODE_MEDIA_PREVIOUS); } });
         playIv = new ImageView(this);
         playIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         playIv.setPadding(dp(21), dp(21), dp(21), dp(21));
         playIv.setElevation(dp(8));
         playIv.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { playPause(); } });
         ImageView next = plainBtn(R.drawable.ic_next, "Sonraki");
-        next.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (controller != null) controller.getTransportControls().skipToNext(); else Actions.mediaKey(MainActivity.this, KeyEvent.KEYCODE_MEDIA_NEXT); } });
+        next.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (controller != null) controller.getTransportControls().skipToNext(); else if (MediaListener.song() == null || !MediaListener.send(MediaListener.song().next)) Actions.mediaKey(MainActivity.this, KeyEvent.KEYCODE_MEDIA_NEXT); } });
         mid.addView(prev, new LinearLayout.LayoutParams(dp(56), dp(56)));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(72), dp(72));
         pl.leftMargin = pl.rightMargin = dp(34);
@@ -1018,6 +1044,7 @@ public class MainActivity extends Activity {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (!user) return;
                 if (!Actions.setBrightness(MainActivity.this, v / 100f)) { askBrightnessPerm(); return; }
+                prefs.edit().putInt("brightLevel", Math.max(5, Math.round(v * 2.55f))).apply();
                 android.view.WindowManager.LayoutParams w = getWindow().getAttributes();
                 w.screenBrightness = -1f;
                 getWindow().setAttributes(w);
@@ -1234,13 +1261,19 @@ public class MainActivity extends Activity {
     }
 
     private boolean isPlaying() {
-        if (controller == null) return false;
+        if (controller == null) { MediaListener.Song g = MediaListener.song(); return g != null && g.playing; }
         PlaybackState s = controller.getPlaybackState();
         return s != null && s.getState() == PlaybackState.STATE_PLAYING;
     }
 
     private void playPause() {
-        if (controller == null) { AppResolver.launch(this, "music"); return; }
+        if (controller == null) {
+            MediaListener.Song g = MediaListener.song();
+            if (g != null && MediaListener.send(g.play)) return;
+            // çalışan bir şey yoksa: önce medya tuşu (BT müzik dahil son çalan uygulamaya gider)
+            Actions.mediaKey(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            return;
+        }
         if (isPlaying()) controller.getTransportControls().pause();
         else controller.getTransportControls().play();
     }
@@ -1252,6 +1285,17 @@ public class MainActivity extends Activity {
             songTv.setText("Müzik izni gerekli");
             artistTv.setText("Dokun ve \"Jetta müzik ve arama\" iznini aç");
             setDefaultArt();
+        } else if ((controller == null || controller.getMetadata() == null) && MediaListener.song() != null) {
+            MediaListener.Song g = MediaListener.song();
+            songTv.setText(g.title);
+            artistTv.setText(g.artist);
+            if (g.art != null) {
+                artIv.setPadding(0, 0, 0, 0);
+                artIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                artIv.setBackground(null);
+                artIv.setImageBitmap(g.art);
+            } else setDefaultArt();
+            src = appLabel(g.pkg);
         } else if (controller == null || controller.getMetadata() == null) {
             songTv.setText("Müzik çalmıyor");
             artistTv.setText("Oynat'a bas, müzik uygulaması açılsın");

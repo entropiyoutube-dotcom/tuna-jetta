@@ -71,7 +71,7 @@ public class ToolsActivity extends Activity {
         root.addView(row(
                 btn("Tanı raporu", new Runnable() { @Override public void run() { report(); } }),
                 btn("Raporu kaydet", new Runnable() { @Override public void run() { saveReport(); } }),
-                btn("Arama bildirimi testi", new Runnable() { @Override public void run() { callTest(); } }),
+                btn("Bildirim testi (arama / BT müzik)", new Runnable() { @Override public void run() { callTest(); } }),
                 btn("APK yükle", new Runnable() { @Override public void run() { pickApk(); } }),
                 btn("AutoKit indir (resmi)", new Runnable() { @Override public void run() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTOKIT_URL))); } }),
                 btn("Zip açıcı indir", new Runnable() { @Override public void run() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(FILES_URL))); } }),
@@ -356,13 +356,21 @@ public class ToolsActivity extends Activity {
     /** Kendini arattırınca ekranın telefon uygulamasının bildirimi gelmiş mi, içinde ne var? */
     private void callTest() {
         StringBuilder b = new StringBuilder();
-        b.append("ARAMA BİLDİRİMİ TESTİ\n");
+        b.append("BİLDİRİM TESTİ (arama ve Bluetooth müzik)\n");
+        try {
+            android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+            java.util.List<android.media.session.MediaController> l = msm.getActiveSessions(new android.content.ComponentName(this, MediaListener.class));
+            b.append("Müzik oturumları: ").append(l.isEmpty() ? "YOK (çalan uygulama oturum açmıyor)" : "").append("\n");
+            for (android.media.session.MediaController mc : l) b.append("  ").append(mc.getPackageName()).append(mc.getMetadata() != null ? " · " + mc.getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : " · şarkı bilgisi yok").append("\n");
+        } catch (Throwable e) { b.append("Müzik oturumları okunamadı (bildirim erişimi kapalı?)\n"); }
+        MediaListener.Song g = MediaListener.song();
+        b.append("Bildirimden okunan şarkı: ").append(g == null ? "yok" : g.title + " - " + g.artist + " (" + g.pkg + ")").append("\n");
         b.append("Bildirim erişimi: ").append(Ui.listenerAllowed(this) ? "açık" : "KAPALI (Ayarlar > İzinler)").append("\n");
         b.append("Dinleyici bağlı: ").append(MediaListener.connected() ? "evet" : "hayır").append("\n");
         MediaListener.Call c = MediaListener.current();
         b.append("Şu an arama: ").append(c == null ? "yok" : (c.incoming ? "GELEN " : "GÖRÜŞME ") + c.name + " (" + c.pkg + ")"
                 + "\n  düğmeler: cevapla=" + (c.answer != null) + " reddet=" + (c.decline != null) + " kapat=" + (c.hangup != null) + " beklet=" + (c.hold != null)).append("\n");
-        b.append("\nYapılacak: kendini başka bir telefondan arat, açmadan bu düğmeye tekrar bas.\nAşağıda son bildirimler var. Telefon uygulamasının satırını bana gönderirsen kartı ona göre ayarlarım.\n\n");
+        b.append("\nYapılacak: arama için kendini arat ve açmadan bu düğmeye bas; BT müzik için telefondan şarkı açıp bu düğmeye bas.\nAşağıda son bildirimler var. Telefon uygulamasının satırını bana gönderirsen kartı ona göre ayarlarım.\n\n");
         b.append(MediaListener.log());
         show(b.toString());
     }
