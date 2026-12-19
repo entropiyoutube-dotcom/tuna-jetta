@@ -71,6 +71,7 @@ public class ToolsActivity extends Activity {
         root.addView(row(
                 btn("Tanı raporu", new Runnable() { @Override public void run() { report(); } }),
                 btn("Raporu kaydet", new Runnable() { @Override public void run() { saveReport(); } }),
+                btn("Ses testi", new Runnable() { @Override public void run() { soundTest(); } }),
                 btn("Bildirim testi (arama / BT müzik)", new Runnable() { @Override public void run() { callTest(); } }),
                 btn("APK yükle", new Runnable() { @Override public void run() { pickApk(); } }),
                 btn("AutoKit indir (resmi)", new Runnable() { @Override public void run() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTOKIT_URL))); } }),
@@ -372,6 +373,73 @@ public class ToolsActivity extends Activity {
                 + "\n  düğmeler: cevapla=" + (c.answer != null) + " reddet=" + (c.decline != null) + " kapat=" + (c.hangup != null) + " beklet=" + (c.hold != null)).append("\n");
         b.append("\nYapılacak: arama için kendini arat ve açmadan bu düğmeye bas; BT müzik için telefondan şarkı açıp bu düğmeye bas.\nAşağıda son bildirimler var. Telefon uygulamasının satırını bana gönderirsen kartı ona göre ayarlarım.\n\n");
         b.append(MediaListener.log());
+        show(b.toString());
+    }
+
+    /** Hangi yöntemle hoparlör sesi gerçekten değişiyor? Kullanıcı dinleyip söyler. */
+    private void soundTest() {
+        final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        final String[] names = {"A · Tuş gibi kademe", "B · Doğrudan", "C · Kademe + panel", "D · Microntek", "E · Ses tuşu olayı"};
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 16);
+        box.setPadding(p, p / 2, p, 0);
+        final android.widget.TextView info = new android.widget.TextView(this);
+        info.setTextColor(0xFFFFFFFF);
+        info.setTextSize(14);
+        box.addView(info);
+        final Runnable refresh = new Runnable() { @Override public void run() {
+            String av = "";
+            try { av = am.getParameters("av_volume="); } catch (Throwable ignored) {}
+            info.setText("Müzik çalarken her harfin + ve - düğmesine bas, hoparlör sesi değişiyor mu dinle.\n"
+                    + "Android müzik sesi: " + am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    + "   av_volume: " + (av == null || av.isEmpty() ? "yok" : av) + "\n");
+        } };
+        refresh.run();
+        for (int i = 0; i < names.length; i++) {
+            final int mode = i == 2 ? 2 : i;
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.widget.TextView l = new android.widget.TextView(this);
+            l.setText(names[i]); l.setTextColor(0xFFFFFFFF); l.setTextSize(15);
+            row.addView(l, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+            for (final int d : new int[]{-2, 2}) {
+                android.widget.Button b = new android.widget.Button(this);
+                b.setText(d > 0 ? "+" : "−");
+                b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                    int old = Ui.prefs(ToolsActivity.this).getInt("volMethod", 0);
+                    Ui.prefs(ToolsActivity.this).edit().putInt("volMethod", mode).commit();
+                    int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                    VolumeBar.setSystemVolume(ToolsActivity.this, am, Math.max(0, Math.min(max, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + d)));
+                    Ui.prefs(ToolsActivity.this).edit().putInt("volMethod", old).commit();
+                    h.postDelayed(refresh, 300);
+                } });
+                row.addView(b, new android.widget.LinearLayout.LayoutParams(Ui.dp(this, 64), -2));
+            }
+            box.addView(row);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Ses testi").setView(sv)
+                .setNegativeButton("Kapat", null)
+                .setNeutralButton("Ekran bilgisini göster", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) { vendorInfo(); }
+                }).show();
+    }
+
+    /** Ekranın hangi üreticinin sistemini kullandığını anlamak için. */
+    private void vendorInfo() {
+        StringBuilder b = new StringBuilder("EKRAN BİLGİSİ (bunun fotoğrafını gönder)\n");
+        b.append("Model: ").append(android.os.Build.MANUFACTURER).append(" / ").append(android.os.Build.MODEL).append(" / ").append(android.os.Build.HARDWARE).append("\n");
+        b.append("Android: ").append(android.os.Build.VERSION.RELEASE).append("  Ürün: ").append(android.os.Build.PRODUCT).append("\n\nÜretici uygulamaları:\n");
+        try {
+            for (android.content.pm.ApplicationInfo a : getPackageManager().getInstalledApplications(0)) {
+                String n = a.packageName;
+                if (n.startsWith("com.android.") || n.startsWith("com.google.") || n.startsWith("android") || n.startsWith("com.jetta.")) continue;
+                if ((a.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) b.append("  ").append(n).append("\n");
+            }
+        } catch (Throwable e) { b.append("okunamadı\n"); }
         show(b.toString());
     }
 }

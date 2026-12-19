@@ -232,6 +232,22 @@ public class VolumeBar extends View {
         int mode = Ui.prefs(c).getInt("volMethod", 0);
         try {
             if (mode == 1) { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0); return; }
+            if (mode == 3) { // Microntek (MTCB/MTCD) ekranlar: ses çipe parametreyle gider
+                int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                am.setParameters("av_volume=" + Math.round(target * 30f / max));
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+                return;
+            }
+            if (mode == 4) { // ses tuşu olayı gönder (sistem tuşu gibi)
+                int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC), guard = 0;
+                while (cur != target && guard++ < 60) {
+                    keyEvent(am, cur < target ? android.view.KeyEvent.KEYCODE_VOLUME_UP : android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+                    int now = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    if (now == cur) break;
+                    cur = now;
+                }
+                return;
+            }
             int flags = mode == 2 ? AudioManager.FLAG_SHOW_UI : 0;
             int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
             int guard = 0;
@@ -244,6 +260,13 @@ public class VolumeBar extends View {
                 }
                 cur = now;
             }
+        } catch (Throwable ignored) {}
+    }
+
+    static void keyEvent(AudioManager am, int code) {
+        try {
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
         } catch (Throwable ignored) {}
     }
 }

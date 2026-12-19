@@ -293,13 +293,14 @@ public class SettingsActivity extends Activity {
             toggle(g, "Her ekranda göster", "CarPlay ve harita açıkken de üstte kalır (kapalıysa sadece ana ekranda)", "barOn", true, new Runnable() { public void run() { OverlayService.refresh(SettingsActivity.this); } });
         if (prefs.getBoolean("volBar", true)) {
             int vm = prefs.getInt("volMethod", 0);
-            action(g, "Ses barı yöntemi", vm == 0 ? "Tuş gibi (önerilen)" : vm == 1 ? "Doğrudan" : "Tuş gibi + sistem paneli", new Runnable() { public void run() {
-                choose("Ses barı yöntemi", new String[]{"Tuş gibi (önerilen)", "Doğrudan", "Tuş gibi + sistem paneli"}, new Chosen() { public void on(int w) {
+            final String[] vms = {"A · Tuş gibi kademe", "B · Doğrudan", "C · Kademe + sistem paneli", "D · Microntek (av_volume)", "E · Ses tuşu olayı"};
+            action(g, "Ses barı yöntemi", vms[Math.min(vm, vms.length - 1)], new Runnable() { public void run() {
+                choose("Ses barı yöntemi", vms, new Chosen() { public void on(int w) {
                     prefs.edit().putInt("volMethod", w).apply(); render();
                 } });
             } });
         }
-        note("Bardan sesi değiştirince hoparlör sesi değişmiyorsa buradan diğer yöntemleri dene.");
+        note("Bardan sesi değiştirince hoparlör sesi değişmiyorsa Araçlar > Ses testi ile hangi harfin çalıştığını bul, buradan onu seç.");
         LinearLayout g2 = group();
         toggle(g2, "Açılış ses seviyesi", "Kontak açılınca ses hep bu seviyeden başlar", "startVolOn", false, new Runnable() { public void run() { render(); } });
         if (prefs.getBoolean("startVolOn", false)) {
