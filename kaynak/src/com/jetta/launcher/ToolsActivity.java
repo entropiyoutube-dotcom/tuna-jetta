@@ -39,7 +39,7 @@ public class ToolsActivity extends Activity {
     static final String AUTOKIT_URL = "http://121.40.123.198:8080/autokit/autokit.apk"; // Carlinkit resmi adresi
     static final String FILES_URL = "https://f-droid.org/repo/me.zhanghai.android.files_40.apk"; // Material Files, GPL-3
     static final String TERM_URL = "https://f-droid.org/repo/jackpal.androidterm_72.apk";        // Android Terminal Emulator, Apache-2
-    private static final int PICK_APK = 7, WRITE_REQ = 8;
+    private static final int PICK_APK = 7, WRITE_REQ = 8, PICK_USB = 9;
 
     private final Handler h = new Handler();
     private TextView out;
@@ -71,6 +71,7 @@ public class ToolsActivity extends Activity {
         root.addView(row(
                 btn("Tanı raporu", new Runnable() { @Override public void run() { report(); } }),
                 btn("Raporu kaydet", new Runnable() { @Override public void run() { saveReport(); } }),
+                btn("Orijinal uygulamaları USB'ye kopyala", new Runnable() { @Override public void run() { pickUsb(); } }),
                 btn("Ses testi", new Runnable() { @Override public void run() { soundTest(); } }),
                 btn("Bildirim testi (arama / BT müzik)", new Runnable() { @Override public void run() { callTest(); } }),
                 btn("APK yükle", new Runnable() { @Override public void run() { pickApk(); } }),
@@ -338,6 +339,7 @@ public class ToolsActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req == PICK_USB && res == RESULT_OK && data != null && data.getData() != null) { copySystemApps(data.getData()); return; }
         if (req != PICK_APK || res != RESULT_OK || data == null || data.getData() == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(this, "Önce Jetta'ya uygulama yükleme izni ver, sonra tekrar seç", Toast.LENGTH_LONG).show();
@@ -441,5 +443,63 @@ public class ToolsActivity extends Activity {
             }
         } catch (Throwable e) { b.append("okunamadı\n"); }
         show(b.toString());
+    }
+
+    // ----- orijinal (sistem) uygulamaları USB belleğe kopyala -----
+
+    private void pickUsb() {
+        show("USB belleği ekrana tak. Açılan pencerede soldaki menüden USB belleği seç, sonra altta \"Bu klasörü kullan\" / \"İzin ver\"e bas.");
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_USB); }
+        catch (Throwable e) { show("Klasör seçme penceresi bu ekranda açılamadı."); }
+    }
+
+    private void copySystemApps(final android.net.Uri tree) {
+        new Thread(new Runnable() { @Override public void run() {
+            StringBuilder log = new StringBuilder("ORİJİNAL UYGULAMALAR KOPYALANIYOR\n");
+            int ok = 0, fail = 0;
+            long bytes = 0;
+            try {
+                android.content.ContentResolver cr = getContentResolver();
+                android.net.Uri root = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree));
+                android.net.Uri dir = android.provider.DocumentsContract.createDocument(cr, root, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, "jetta-orijinal");
+                if (dir == null) dir = root;
+                StringBuilder list = new StringBuilder();
+                java.util.List<android.content.pm.ApplicationInfo> apps = getPackageManager().getInstalledApplications(0);
+                int i = 0;
+                for (android.content.pm.ApplicationInfo a : apps) {
+                    i++;
+                    String n = a.packageName;
+                    list.append(n).append(" ").append((a.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ? "sistem " : "").append(a.sourceDir).append("\n");
+                    if ((a.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) continue;
+                    if (n.startsWith("com.google.") || n.equals("android") || n.startsWith("com.android.providers.") || n.startsWith("com.android.inputmethod")) continue;
+                    java.io.File src = new java.io.File(a.sourceDir);
+                    if (!src.canRead()) { fail++; continue; }
+                    show("Kopyalanıyor " + i + "/" + apps.size() + "\n" + n);
+                    try {
+                        android.net.Uri f = android.provider.DocumentsContract.createDocument(cr, dir, "application/octet-stream", n + ".apk");
+                        try (java.io.InputStream in = new java.io.FileInputStream(src); java.io.OutputStream out = cr.openOutputStream(f)) {
+                            byte[] buf = new byte[262144]; int r;
+                            while ((r = in.read(buf)) > 0) { out.write(buf, 0, r); bytes += r; }
+                        }
+                        ok++;
+                    } catch (Throwable e) { fail++; }
+                }
+                // ekran bilgisi + tüm paket listesi
+                StringBuilder info = new StringBuilder();
+                info.append("model=").append(android.os.Build.MANUFACTURER).append(" / ").append(android.os.Build.MODEL).append(" / ").append(android.os.Build.HARDWARE)
+                        .append("\nandroid=").append(android.os.Build.VERSION.RELEASE).append(" sdk=").append(android.os.Build.VERSION.SDK_INT)
+                        .append("\nproduct=").append(android.os.Build.PRODUCT).append(" display=").append(android.os.Build.DISPLAY)
+                        .append("\nfingerprint=").append(android.os.Build.FINGERPRINT).append("\n\n").append(list)
+                        .append("\n--- getprop ---\n").append(exec("getprop"));
+                android.net.Uri inf = android.provider.DocumentsContract.createDocument(cr, dir, "text/plain", "ekran-bilgisi.txt");
+                try (java.io.OutputStream out = cr.openOutputStream(inf)) { out.write(info.toString().getBytes("UTF-8")); }
+                log.append("Bitti. Kopyalanan: ").append(ok).append(" uygulama (").append(bytes / 1048576).append(" MB)");
+                if (fail > 0) log.append(", okunamayan: ").append(fail);
+                log.append("\n\nUSB bellekte \"jetta-orijinal\" klasörü oluştu. Belleği Mac'e tak, bu klasörü Mac'in İndirilenler klasörüne kopyala ve bana haber ver.");
+            } catch (Throwable e) {
+                log.append("Olmadı: ").append(e.getMessage()).append("\nKopyalanan: ").append(ok);
+            }
+            show(log.toString());
+        } }).start();
     }
 }
